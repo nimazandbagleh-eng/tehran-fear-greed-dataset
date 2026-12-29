@@ -19,6 +19,8 @@ def clean_date(s):
 def download_index():
     import pytse_client as tse
 
+    print("downloading index...", flush=True)
+
     df = tse.FinancialIndex(symbol="شاخص کل").history.copy()
     df["date"] = clean_date(df["date"])
     df = df[["date", "close"]].rename(columns={"close": "tedpix"})
@@ -34,13 +36,15 @@ def download_panel():
 
     cache = RAW / "chunks"
     cache.mkdir(parents=True, exist_ok=True)
+    print("getting symbol list...", flush=True)
     symbols = list(tse.all_symbols())
+    print(f"{len(symbols)} symbols", flush=True)
     frames = []
     for start in range(0, len(symbols), 50):
         part = cache / f"chunk_{start // 50:03d}.parquet"
         if part.exists():
             frames.append(pd.read_parquet(part))
-            print(f"cached {min(start + 50, len(symbols))}/{len(symbols)}")
+            print(f"cached {min(start + 50, len(symbols))}/{len(symbols)}", flush=True)
             continue
         data = None
         for attempt in range(3):
@@ -49,7 +53,7 @@ def download_panel():
                                     write_to_csv=False, adjust=True, include_jdate=True)
                 break
             except Exception as e:
-                print(f"retry {attempt + 1}: {type(e).__name__}")
+                print(f"retry {attempt + 1}: {type(e).__name__}", flush=True)
                 time.sleep(10 * (attempt + 1))
         if not data:
             print(f"skipped symbols {start}-{start + 50}")
@@ -69,7 +73,7 @@ def download_panel():
             part_df = pd.concat(chunk, ignore_index=True)
             part_df.to_parquet(part, index=False)
             frames.append(part_df)
-        print(f"done {min(start + 50, len(symbols))}/{len(symbols)}")
+        print(f"done {min(start + 50, len(symbols))}/{len(symbols)}", flush=True)
     panel = pd.concat(frames, ignore_index=True)
     panel = panel.sort_values(["symbol", "date"]).drop_duplicates(["symbol", "date"])
     panel.to_parquet(RAW / "panel.parquet", index=False)
