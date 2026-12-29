@@ -28,20 +28,48 @@ def download_index():
 
 
 def download_panel():
+    import time
+
     import pytse_client as tse
 
+    cache = RAW / "chunks"
+    cache.mkdir(parents=True, exist_ok=True)
+    symbols = list(tse.all_symbols())
     frames = []
-    data = tse.download(symbols="all", write_to_csv=False, adjust=True, include_jdate=True)
-    for symbol, df in data.items():
-        if df is None or len(df) == 0:
+    for start in range(0, len(symbols), 50):
+        part = cache / f"chunk_{start // 50:03d}.parquet"
+        if part.exists():
+            frames.append(pd.read_parquet(part))
+            print(f"cached {min(start + 50, len(symbols))}/{len(symbols)}")
             continue
-        x = df.copy()
-        x["date"] = clean_date(x["date"])
-        x = x[x["date"] >= RAW_START]
-        if len(x) == 0:
+        data = None
+        for attempt in range(3):
+            try:
+                data = tse.download(symbols=symbols[start:start + 50],
+                                    write_to_csv=False, adjust=True, include_jdate=True)
+                break
+            except Exception as e:
+                print(f"retry {attempt + 1}: {type(e).__name__}")
+                time.sleep(10 * (attempt + 1))
+        if not data:
+            print(f"skipped symbols {start}-{start + 50}")
             continue
-        x["symbol"] = symbol
-        frames.append(x[["date", "jdate", "symbol", "open", "high", "low", "close", "volume"]])
+        chunk = []
+        for symbol, df in data.items():
+            if df is None or len(df) == 0:
+                continue
+            x = df.copy()
+            x["date"] = clean_date(x["date"])
+            x = x[x["date"] >= RAW_START]
+            if len(x) == 0:
+                continue
+            x["symbol"] = symbol
+            chunk.append(x[["date", "jdate", "symbol", "open", "high", "low", "close", "volume"]])
+        if chunk:
+            part_df = pd.concat(chunk, ignore_index=True)
+            part_df.to_parquet(part, index=False)
+            frames.append(part_df)
+        print(f"done {min(start + 50, len(symbols))}/{len(symbols)}")
     panel = pd.concat(frames, ignore_index=True)
     panel = panel.sort_values(["symbol", "date"]).drop_duplicates(["symbol", "date"])
     panel.to_parquet(RAW / "panel.parquet", index=False)
