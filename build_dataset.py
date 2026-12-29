@@ -81,6 +81,19 @@ def download_panel():
     return panel
 
 
+def download_gold():
+    import pytse_client as tse
+
+    print("downloading gold fund...", flush=True)
+    data = tse.download(symbols=["عیار"], write_to_csv=False, adjust=True, include_jdate=True)
+    df = list(data.values())[0].copy()
+    df["date"] = clean_date(df["date"])
+    df = df[["date", "close"]].rename(columns={"close": "gold"})
+    df = df[df["date"] >= RAW_START].sort_values("date").drop_duplicates("date")
+    df.to_csv(RAW / "gold.csv", index=False)
+    return df
+
+
 def load_optional(name, value_name):
     path = RAW / name
     if not path.exists():
@@ -168,6 +181,8 @@ def main():
         index = download_index()
         panel = download_panel()
     gold = load_optional("gold.csv", "gold")
+    if gold is None and not args.skip_download:
+        gold = download_gold()
     options = None
     if (RAW / "options.csv").exists():
         options = pd.read_csv(RAW / "options.csv", parse_dates=["date"])
