@@ -68,6 +68,7 @@ def download_panel():
             if len(x) == 0:
                 continue
             x["symbol"] = symbol
+            x["jdate"] = x["jdate"].astype(str)
             chunk.append(x[["date", "jdate", "symbol", "open", "high", "low", "close", "volume"]])
         if chunk:
             part_df = pd.concat(chunk, ignore_index=True)
